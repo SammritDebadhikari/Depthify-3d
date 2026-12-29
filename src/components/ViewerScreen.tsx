@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Hand } from 'lucide-react';
-import type { ConversionResult, ViewerBackground } from '../types/depthify';
-import { formatBytes, formatCount } from '../utils/format';
-import { ThreeCanvas } from './ThreeCanvas';
+import type { ConversionResult, LightingPreset, MeshShape, ViewerBackground } from '../types/depthify';
+import { formatBytes, formatCount, toGlbFilename, toStlFilename } from '../utils/format';
+import { ThreeCanvas, type ThreeCanvasHandle } from './ThreeCanvas';
 import { ViewerToolbar } from './ViewerToolbar';
 
 interface ViewerScreenProps {
@@ -13,10 +13,27 @@ interface ViewerScreenProps {
 
 const BG_ORDER: ViewerBackground[] = ['dark', 'studio', 'grid'];
 
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function ViewerScreen({ result, onDownload, onBackToUpload }: ViewerScreenProps) {
+  const canvasRef = useRef<ThreeCanvasHandle>(null);
   const [wireframe, setWireframe] = useState(false);
   const [autoRotate, setAutoRotate] = useState(true);
   const [background, setBackground] = useState<ViewerBackground>('dark');
+  const [lightingPreset, setLightingPreset] = useState<LightingPreset>('studio');
+  const [meshShape, setMeshShape] = useState<MeshShape>('plane');
+  const [depthIntensity, setDepthIntensity] = useState(1.0);
+  const [isExportingGlb, setIsExportingGlb] = useState(false);
+  const [isExportingStl, setIsExportingStl] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [showHint, setShowHint] = useState(true);
   const [viewerError, setViewerError] = useState<string | null>(null);
@@ -46,14 +63,57 @@ export function ViewerScreen({ result, onDownload, onBackToUpload }: ViewerScree
     setShowHint(false);
   }, []);
 
+  const handleDownloadGlb = useCallback(async () => {
+    setIsExportingGlb(true);
+    try {
+      const blob = await canvasRef.current?.exportGlb();
+      if (blob) {
+        const baseName = result.filename || 'depthify-model';
+        const exportName =
+          meshShape === 'plane'
+            ? toGlbFilename(baseName)
+            : toGlbFilename(`${baseName.replace(/\.glb$/i, '')}-${meshShape}`);
+        triggerBlobDownload(blob, exportName);
+      } else {
+        onDownload();
+      }
+    } catch {
+      onDownload();
+    } finally {
+      setIsExportingGlb(false);
+    }
+  }, [meshShape, onDownload, result.filename]);
+
+  const handleDownloadStl = useCallback(() => {
+    setIsExportingStl(true);
+    try {
+      const blob = canvasRef.current?.exportStl();
+      if (blob) {
+        const baseName = result.filename || 'depthify-model';
+        const exportName =
+          meshShape === 'plane'
+            ? toStlFilename(baseName)
+            : toStlFilename(`${baseName.replace(/\.glb$/i, '')}-${meshShape}`);
+        triggerBlobDownload(blob, exportName);
+      }
+    } finally {
+      setIsExportingStl(false);
+    }
+  }, [meshShape, result.filename]);
+
   return (
     <main className="relative h-dvh w-full overflow-hidden">
       {/* Full-bleed interactive 3D viewport */}
       <ThreeCanvas
+        ref={canvasRef}
         modelUrl={result.modelUrl}
+        sourcePreviewUrl={result.sourcePreviewUrl}
         wireframe={wireframe}
         autoRotate={autoRotate}
         background={background}
+        lightingPreset={lightingPreset}
+        meshShape={meshShape}
+        depthIntensity={depthIntensity}
         resetSignal={resetSignal}
         onModelMetrics={setMetrics}
         onFirstInteract={handleFirstInteract}
@@ -85,7 +145,7 @@ export function ViewerScreen({ result, onDownload, onBackToUpload }: ViewerScree
 
       {/* Subtle gesture hint pill above toolbar */}
       <div
-        className={`pointer-events-none fixed inset-x-0 bottom-[5.25rem] z-20 flex justify-center px-4 transition-opacity duration-500 sm:bottom-[5.6rem] ${
+        className={`pointer-events-none fixed inset-x-0 bottom-[9.25rem] z-20 flex justify-center px-4 transition-opacity duration-500 sm:bottom-[8.8rem] ${
           showHint && !viewerError ? 'opacity-100' : 'opacity-0'
         }`}
       >
@@ -113,16 +173,25 @@ export function ViewerScreen({ result, onDownload, onBackToUpload }: ViewerScree
         </div>
       )}
 
-      {/* Minimal floating bottom toolbar */}
+      {/* Floating bottom toolbar with depth, lighting & export controls */}
       <ViewerToolbar
         wireframe={wireframe}
         autoRotate={autoRotate}
         background={background}
+        lightingPreset={lightingPreset}
+        meshShape={meshShape}
+        depthIntensity={depthIntensity}
+        isExportingGlb={isExportingGlb}
+        isExportingStl={isExportingStl}
         onResetCamera={handleResetCamera}
         onToggleWireframe={() => setWireframe((v) => !v)}
         onToggleAutoRotate={() => setAutoRotate((v) => !v)}
         onCycleBackground={handleCycleBackground}
-        onDownload={onDownload}
+        onSelectLighting={setLightingPreset}
+        onSelectShape={setMeshShape}
+        onDepthIntensityChange={setDepthIntensity}
+        onDownloadGlb={handleDownloadGlb}
+        onDownloadStl={handleDownloadStl}
       />
     </main>
   );

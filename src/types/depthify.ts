@@ -2,6 +2,10 @@ export type AppStage = 'upload' | 'processing' | 'viewer';
 
 export type ViewerBackground = 'dark' | 'studio' | 'grid';
 
+export type LightingPreset = 'studio' | 'neon' | 'sunset';
+
+export type MeshShape = 'plane' | 'sphere' | 'cylinder' | 'box' | 'torus' | 'cone';
+
 export type ConversionProvider = 'mock-depth' | 'mock-sample' | 'meshy' | 'triposr';
 
 export type ProcessingStepId = 'depth' | 'mesh' | 'texture';

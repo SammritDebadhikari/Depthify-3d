@@ -27,6 +27,16 @@ export function toGlbFilename(sourceName: string): string {
   return `${base || 'depthify-model'}.glb`;
 }
 
+export function toStlFilename(sourceName: string): string {
+  const base = sourceName
+    .replace(/\.[^.]+$/, '')
+    .trim()
+    .replace(/[^a-zA-Z0-9-_]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+  return `${base || 'depthify-model'}.stl`;
+}
+
 export function validateImageFile(file: File): string | null {
   const lower = file.name.toLowerCase();
   const extOk = ACCEPTED_IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext));
